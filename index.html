@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>طلبات ذوق</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" type="image/png" href="icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="طلبات ذوق">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#0C5A55">
+<style>
+html,body{height:100%;margin:0}
+body{font-family:-apple-system,system-ui,"Segoe UI",Tahoma,sans-serif;color:#fff;
+  background:radial-gradient(120% 85% at 50% 32%,#2c7a74 0%,#0C5A55 52%,#073936 100%);
+  display:grid;place-items:center;-webkit-tap-highlight-color:transparent}
+#boot{text-align:center;padding:24px}
+#boot img{width:108px;height:108px;border-radius:30px;display:block;margin:0 auto 20px;
+  box-shadow:0 20px 44px rgba(0,0,0,.3),0 0 0 1px rgba(255,255,255,.12)}
+#boot h1{font-size:28px;font-weight:800;margin:0}
+#boot p{font-size:13.5px;margin:5px 0 0;opacity:.78}
+#bar{width:124px;height:3px;border-radius:3px;background:rgba(255,255,255,.22);margin:26px auto 0;overflow:hidden}
+#bar i{display:block;width:42%;height:100%;border-radius:3px;background:#fff;animation:b 1.15s cubic-bezier(.65,0,.35,1) infinite}
+@keyframes b{from{transform:translateX(170%)}to{transform:translateX(-260%)}}
+#err{display:none;margin-top:26px;font-size:14.5px;line-height:1.7}
+#err button{margin-top:14px;font:inherit;font-weight:700;color:#0C5A55;background:#fff;border:0;
+  border-radius:14px;padding:12px 28px;min-height:48px}
+</style>
+</head>
+<body>
+<div id="boot">
+  <img src="icon-512.png" alt="">
+  <h1>طلبات ذوق</h1>
+  <p>معمل ذوق للجوارب</p>
+  <div id="bar"><i></i></div>
+  <div id="err">ما في اتصال بالإنترنت.<br><button onclick="location.reload()">إعادة المحاولة</button></div>
+</div>
+<script>
+/* طلبات ذوق — هيكل التطبيق المثبّت.
+   الصفحة نفسها بتنزل من السيرفر (فكل تحديث بيوصل لحاله)، وبتنحفظ عالجهاز ليفتح التطبيق فوراً.
+   كل نداءات السيرفر بتروح JSON مباشرة — بلا صفحة جوجل ولا شريطها. */
+(function(){
+  var EXEC='https://script.google.com/macros/s/AKfycbydXfSl3hsxg-YBm_cj26Gpdjn6G8YYBtYywFjObKnfOmJHEf0Qj42JPoqx6sA4mVHx/exec';
+  var K_HTML='zoqApp.html', K_BUILD='zoqApp.build';
+  var HEAD='<title>طلبات ذوق</title>'+
+    '<link rel="manifest" href="manifest.webmanifest">'+
+    '<link rel="apple-touch-icon" href="icon-180.png">'+
+    '<link rel="icon" type="image/png" href="icon-192.png">'+
+    '<meta name="apple-mobile-web-app-capable" content="yes">'+
+    '<meta name="mobile-web-app-capable" content="yes">'+
+    '<meta name="apple-mobile-web-app-title" content="طلبات ذوق">'+
+    '<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">'+
+    '<meta name="theme-color" content="#0C5A55">';
+
+  function call(fn,args){
+    return fetch(EXEC,{ method:'POST', redirect:'follow',
+      headers:{'Content-Type':'text/plain;charset=utf-8'},
+      body:JSON.stringify({fn:fn,args:args||[]}) }).then(function(r){ return r.json(); });
+  }
+
+  /* بديل google.script.run — نفس الشكل اللي الصفحة بتستعمله */
+  function chain(ok,er){
+    return new Proxy({},{ get:function(_,k){
+      if(k==='withSuccessHandler') return function(f){ return chain(f,er); };
+      if(k==='withFailureHandler') return function(f){ return chain(ok,f); };
+      if(k==='withUserObject')     return function(){ return chain(ok,er); };
+      return function(){
+        var args=[].slice.call(arguments);
+        call(String(k),args).then(function(r){
+          if(r && r.ok){ if(ok) ok(r.v); }
+          else if(er) er(new Error((r&&r.err)||'صار خطأ'));
+        },function(){
+          if(er) er(new Error('NET:تعذّر الاتصال — تأكد من الإنترنت وجرّب مرة تانية.'));
+        });
+      };
+    }});
+  }
+  var gs={ history:{
+    push:function(s){ try{ window.history.pushState(s,''); }catch(e){} },
+    replace:function(s){ try{ window.history.replaceState(s,''); }catch(e){} },
+    setChangeHandler:function(f){ window.addEventListener('popstate',function(e){ f({state:e.state,location:{}}); }); }
+  }};
+  Object.defineProperty(gs,'run',{ get:function(){ return chain(null,null); } });
+  window.google={ script:gs };
+
+  if('serviceWorker' in navigator){ try{ navigator.serviceWorker.register('sw.js'); }catch(e){} }
+
+  function get(k){ try{ return localStorage.getItem(k); }catch(e){ return null; } }
+  function put(k,v){ try{ localStorage.setItem(k,v); }catch(e){} }
+
+  /* الكتابة فوق الصفحة لازم تستنى لحتى يخلص تحميل الهيكل نفسه */
+  function ready(f){
+    if(document.readyState!=='loading') setTimeout(f,0);
+    else document.addEventListener('DOMContentLoaded',function(){ setTimeout(f,0); });
+  }
+  function show(html){
+    html=html.replace('<head>','<head>'+HEAD);
+    ready(function(){ document.open(); document.write(html); document.close(); });
+  }
+  function fetchApp(){
+    return call('appHtml',[]).then(function(r){
+      if(!r || !r.ok || !r.v) throw new Error('bad');
+      return r;
+    });
+  }
+
+  var cached=get(K_HTML), cachedBuild=get(K_BUILD);
+  if(cached){
+    /* افتح فوراً من المحفوظ، وشوف بالخلفية إذا في نسخة أحدث */
+    fetchApp().then(function(r){
+      if(r.build===cachedBuild && r.v===cached) return;
+      put(K_HTML,r.v); put(K_BUILD,r.build||'');
+      /* إذا لسا ما دخل المستخدم برمزه منحدّث هلق، وإلا بالفتحة الجاية */
+      if(!window.PIN) location.reload();
+    },function(){});
+    show(cached);
+  } else {
+    fetchApp().then(function(r){
+      put(K_HTML,r.v); put(K_BUILD,r.build||'');
+      show(r.v);
+    },function(){
+      document.getElementById('bar').style.display='none';
+      document.getElementById('err').style.display='block';
+    });
+  }
+})();
+</script>
+</body>
+</html>
