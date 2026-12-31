@@ -22,6 +22,7 @@ jobs:
         run: |
           mkdir site
           cp index.html manifest.webmanifest sw.js site/
+          cp -r neu site/
           touch site/.nojekyll
       - name: Icons from the app logo
         run: |
