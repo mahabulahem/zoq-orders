@@ -1,6 +1,6 @@
 // قائمة الطلبيات، وصفحة الطلبية بكل خطواتها
 import { h, dmy, fmt, ltr, dz, sum, has, mem } from './util.js';
-import { st, S, KIND, isMgr, isProd, isCust, can, order, linesOf, remain, qtyOf, net, editable, batches, nextStep, waiting, cust, lost } from './state.js';
+import { st, S, KIND, isMgr, isProd, isCust, can, order, linesOf, remain, qtyOf, net, editable, canDel, batches, nextStep, waiting, cust, lost } from './state.js';
 import { page, on, act, call, go, link, back, render, toast, ask, box, closeBox, money, pill, empty } from './app.js';
 import { icon } from './icons.js';
 import { share } from './doc.js';
@@ -76,7 +76,7 @@ page('order', {
         ${isMgr() && can('export') && o.status === S.post && o.bookAt && !lost(o) && B2('إلغاء التصدير', 'back', 'unpost')}
         ${isMgr() && can('export') && [S.rev, S.exp].includes(o.status) && B2('إعادة فتح للتعديل', 'back', 'setSt', S.deliv)}
         ${o.status === S.req && can('edit') && !isProd() && B2('إعادة إلى مسودة', 'back', 'setSt', S.draft)}
-        ${(isMgr() && can('delete') || isCust() && can('edit') && [S.draft, S.req].includes(o.status)) && B2('حذف', 'del', 'delOrd', '', 'sec red')}</div>`;
+        ${canDel(o) && B2('حذف الطلبية', 'del', 'delOrd', '', 'sec red')}</div>`;
   }
 });
 
@@ -101,6 +101,6 @@ on({
   async exportGo(d) { const r = await call('ordExport', d.id, d.date); if (r) { closeBox(); render(true); toast(`صارت الفاتورة رقم ${order(d.id).invId} في معمل ذوق`); } },
   unpost: id => ask('إلغاء التصدير', `تُحذف الفاتورة ${order(id).invId} من معمل ذوق، وتعود الطلبية إلى «مراجَعة».`, 'حذف الفاتورة', 'unpostGo', id), async unpostGo(id) { closeBox(); if (await call('ordUnpost', id)) { render(true); toast('أُلغي التصدير'); } },
   pdf: (id, el) => share.pdf(id, el.dataset.b), wa: (id, el) => share.whats(id, el.dataset.b),
-  delOrd: id => ask('حذف الطلبية', `تُحذف طلبية ${order(id).cust} رقم ${order(id).no} مع بنودها وتسليماتها.${isMgr() ? ' يمكن استرجاعها من «آخر التغييرات».' : ''}`, 'حذف', 'delOrdGo', id),
+  delOrd: id => ask('حذف الطلبية', `تُحذف طلبية ${order(id).cust} رقم ${order(id).no} مع بنودها وتسليماتها.${order(id).status === S.post && order(id).invId && !lost(order(id)) ? ` فاتورتها رقم ${order(id).invId} تبقى في معمل ذوق.` : ''}${isMgr() ? ' يمكن استرجاعها من «آخر التغييرات».' : isProd() ? ' يمكن للمدير استرجاعها.' : ''}`, 'حذف', 'delOrdGo', id),
   async delOrdGo(id) { closeBox(); if (await call('ordDelete', id)) { toast('حُذفت الطلبية'); back(document.body.classList.contains('ez') ? 'eorders' : 'orders'); } }
 });

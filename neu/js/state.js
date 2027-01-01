@@ -24,6 +24,8 @@ export const remain = id => remainOf(linesOf(id), delivOf(id));
 export const qtyOf = id => sum(linesOf(id), l => l.qty);
 export const net = o => (+o.total || 0) - (+o.rejects || 0);
 export const editable = o => !o ? can('add') : can('edit') && o.status !== S.post && (isMgr() || [S.draft, S.req].includes(o.status));
+// الإنتاج يحذف حتى التسليم، والمدير في كل المراحل
+export const canDel = o => isMgr() ? can('delete') : can('edit') && (isProd() ? [S.draft, S.req, S.prod, S.deliv] : [S.draft, S.req]).includes(o.status);
 export function batches(id) {
   const by = {}; for (const d of delivOf(id)) { const b = by[d.batch] ||= { batch: d.batch, date: d.date, qty: 0, total: 0, lines: [] }; b.qty += +d.qty; b.total += +d.total; b.lines.push(d); }
   return Object.values(by).sort((a, b) => a.batch - b.batch);

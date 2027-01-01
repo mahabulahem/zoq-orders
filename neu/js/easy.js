@@ -1,6 +1,6 @@
 // الوضع السهل: سؤال واحد في كل شاشة. يكتب في المسودة نفسها التي يستعملها الوضع المتطور
 import { h, $, fmt, dz, dmy, ltr, sum, toNum, has, uniq, mem } from './util.js';
-import { st, S, KIND, isMgr, isProd, isCust, can, easy, order, linesOf, remain, qtyOf, net, editable, nextStep, items, groups, sizes, colors, grpOf, pickSize, custNames, custPhone, usual, lastQty } from './state.js';
+import { st, S, KIND, isMgr, isProd, isCust, can, easy, order, linesOf, remain, qtyOf, net, editable, canDel, nextStep, items, groups, sizes, colors, grpOf, pickSize, custNames, custPhone, usual, lastQty } from './state.js';
 import { page, on, act, link, go, swap, render, back, toast, ask, money, pill, empty } from './app.js';
 import { icon } from './icons.js';
 import { nLines, count } from './orders.js';
@@ -118,7 +118,7 @@ page('eorder', {
       <div class="ezsum"><div><span>الكمية</span><b>${dz(qtyOf(id))}</b></div>${!isProd() && h`<div><span>الإجمالي</span><b>${money(net(o))}</b></div>`}</div>
       <div class="ezg">${s && h`<button class="ezb star" data-do="step" data-a="${id}" data-b="${s[0]}"><i>${icon({ send: 'send', start: 'machine', deliver: 'truck', review: 'ok', export: 'link' }[s[0]])}</i><span><b>${s[1]}</b></span></button>`}
         ${st.pics.includes(id) && big('ordPics', id, 'cam', 'صورة الطلبية')}${editable(o) && [S.draft, S.req].includes(o.status) && big('eChange', id, 'edit', 'تعديل الطلبية')}${waBtn(id, 'order')}${h`<button class="ezb" data-do="pdf" data-a="${id}" data-b="order"><i>${icon('pdf')}</i><span><b>ملف PDF</b></span></button>`}${can('add') && big('again', id, 'undo', 'تكرار الطلبية')}
-        ${(isMgr() && can('delete') || isCust() && can('edit') && [S.draft, S.req].includes(o.status)) && big('delOrd', id, 'del', 'حذف الطلبية', '', 'no')}</div>`;
+        ${canDel(o) && big('delOrd', id, 'del', 'حذف الطلبية', '', 'no')}</div>`;
   }
 });
 on({ eopen: id => go('eorder', id), eMoreRows() { n += 60; render(true); }, eChange(id) { dr.open(id); go('enew', 'basket'); } });
