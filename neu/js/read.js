@@ -151,7 +151,7 @@ on({
 
 // ——— ما تعلّمه البرنامج من كل زبون ———
 page('learn', {
-  title: c => c || 'ما تعلّمه البرنامج', back: c => c ? ['learn'] : ['more'], tab: 'more', both: true, ok: () => isMgr() && can('edit'),
+  title: c => c || 'ما تعلّمه البرنامج', back: c => c ? ['learn'] : ['manage'], tab: 'more', both: true, ok: () => isMgr() && can('edit'),
   view(c) {
     const A = uniq([...Object.keys(st.imap || {}), ...Object.keys(st.learn || {})]), n = x => Object.keys(st.imap?.[x] || {}).length + (st.learn?.[x]?.fix.length || 0);
     if (!c) return A.filter(n).length ? h`<div class="rows">${A.filter(n).map(x => { const R = st.learn?.[x]?.runs || [], a = sum(R.slice(-5), r => r[1]), b = sum(R.slice(-5), r => r[2]); return h`<button class="row" data-do="go" data-a="learn" data-b="${x}"><span class="g"><b>${x}</b><small>${n(x)} قاعدة${a > 0 && ` · ${Math.round(b / a * 100)}٪ من آخر القراءات صحيحة دون تعديل`}</small></span></button>`; })}</div>` : empty('لا شيء بعد. يتعلّم من كل طلبية تُقرأ من صورة وتُحفظ.');

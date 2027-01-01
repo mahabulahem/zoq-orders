@@ -2,6 +2,7 @@
 import { h, mem } from './util.js';
 import { st } from './state.js';
 import { page, on, call, render } from './app.js';
+import { icon } from './icons.js';
 
 const T = [ // [المفتاح، الاسم، الأساس، الرأس، الكتابة عليه، اللون الرئيسي، وهو في الداكن]
   ['zoq', 'هوية ذوق · حسب الجهاز', 'auto'], ['zoq-w', 'هوية ذوق · خلفية بيضاء', 'light'], ['zoq-b', 'هوية ذوق · خلفية سوداء', 'dark'],
@@ -21,7 +22,6 @@ const DUO = { light: ['#ffffff', '#002623', '#f4f5f3', '#e0e4e2'], dark: ['#1616
 const SKINS = [['أساسي', ''], ['بلّوري', 'glass'], ['ثلاثي الأبعاد', 'd3']], night = matchMedia('(prefers-color-scheme: dark)');
 const OLD = { light: 'zoq-w', dark: 'zoq-b' }, cur = () => { const k = mem.get('theme'); return T.find(t => t[0] === (OLD[k] || k)) || T[0]; }, base = t => t[2] === 'auto' ? night.matches ? 'dark' : 'light' : t[2];
 export const skin = () => (SKINS.find(s => s[0] === mem.get('skin')) || SKINS[0])[1];
-export const themeName = () => cur()[1];
 
 export function theme() {
   const t = cur(), b = base(t), r = document.documentElement, set = (k, v) => v ? r.style.setProperty('--' + k, v) : r.style.removeProperty('--' + k), duo = !t[3], acc = b === 'dark' && t[6] || t[5];
@@ -35,9 +35,10 @@ night.addEventListener('change', theme);
 export function fromAccount() { const l = st?.me.look; if (l && (l.theme !== mem.get('theme') || l.skin !== mem.get('skin'))) { mem.set('theme', l.theme || 'zoq'); mem.set('skin', l.skin || 'أساسي'); theme(); render(true); } }
 
 page('look', {
-  title: 'الألوان والتصميم', back: 'more', tab: 'more', both: true,
-  view: () => h`<h2 class="sec">لون الواجهة <small>${T.length} خيار</small></h2><div class="ths">${T.map(t => { const b = base(t), p = t[3] ? [BASE[b].bg, t[3], BASE[b].card, BASE[b].line] : DUO[b]; return h`<button class="th" data-do="theme" data-a="${t[0]}" aria-pressed="${String(t === cur())}"><span class="thb" style="background:${p[0]}"><i style="background:${p[1]}"></i><i style="background:${p[2]};border:1px solid ${p[3]}"></i></span><b>${t[1]}</b></button>`; })}</div>
-    <h2 class="sec">شكل النوافذ</h2><div class="ths c3">${SKINS.map(([n, k]) => h`<button class="th" data-do="skin" data-a="${n}" aria-pressed="${String(k === skin())}"><span class="sk ${k}"><i></i></span><b>${n}</b></button>`)}</div>`
+  title: 'المظهر والخط', back: 'more', tab: 'more', both: true,
+  view: () => h`<h2 class="sec">الخط</h2><div class="seg">${[['', 'عادي'], ['1', 'كبير']].map(([k, n]) => h`<button data-do="bigger" data-a="${k}" aria-pressed="${String(k === (mem.get('big') ? '1' : ''))}">${n}</button>`)}</div>
+    <h2 class="sec">لون الواجهة <small>${T.length} خيار</small></h2><div class="ths">${T.map(t => { const b = base(t), p = t[3] ? [BASE[b].bg, t[3], BASE[b].card, BASE[b].line] : DUO[b]; return h`<button class="th" data-do="theme" data-a="${t[0]}" aria-pressed="${String(t === cur())}"><span class="thb" style="background:${p[0]}"><i style="background:${p[1]}"></i><i style="background:${p[2]};border:1px solid ${p[3]}"></i></span><b>${t[1]}</b></button>`; })}</div>
+    <h2 class="sec">شكل النوافذ</h2><div class="ths c3">${SKINS.map(([n, k]) => h`<button class="th" data-do="skin" data-a="${n}" aria-pressed="${String(k === skin())}"><span class="sk ${k}"><i></i></span><b>${n}</b></button>`)}</div><button class="btn sec" data-do="intro">${icon('eye')}عرض الانترو</button>`
 });
 const save = () => { theme(); render(true); call('lookSave', { theme: cur()[0], skin: mem.get('skin', 'أساسي') }); };
 on({ theme(v) { mem.set('theme', v); save(); }, skin(v) { mem.set('skin', v); save(); } });
