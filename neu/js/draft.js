@@ -30,7 +30,8 @@ export async function save(send) {
   D.lines.forEach((l, i) => { if (!bad && L.includes(l)) bad = !l.item || !l.size ? `البند ${i + 1}: اختر الصنف والقياس` : !(toNum(l.qty) > 0) ? `البند ${i + 1}: اكتب الكمية` : ''; });
   if (bad) { toast(bad, true); return null; }
   const lines = L.map(({ k, k2, ...l }) => ({ ...l, qty: toNum(l.qty), ...(isMgr() && { weight: toNum(l.weight), price: toNum(l.price) }) }));
-  const r = await post('ordSave', [ { id: D.id, cust: D.cust.trim(), phone: D.phone, date: D.date, note: D.note, rejects: toNum(D.rejects), ...(send && { status: S.req }) }, lines], D.pics && pics.length ? { pics } : {});
+  if (!D.id && !D.key) { D.key = [...crypto.getRandomValues(new Uint8Array(6))].map(b => b.toString(16).padStart(2, '0')).join(''); mem.set('draft', D); }
+  const r = await post('ordSave', [ { id: D.id, key: D.key, cust: D.cust.trim(), phone: D.phone, date: D.date, note: D.note, rejects: toNum(D.rejects), ...(send && { status: S.req }) }, lines], D.pics && pics.length ? { pics } : {});
   if (!r) return null; const { learn, cust } = D; drop(); shine(r.v.id);
   // آخر ما استقرّ عليه كل بند هو ما يُحفظ للقراءة التالية
   if (learn) { const map = {}; for (const l of L) for (const k of [l.k, l.k2]) if (k) map[k] = { item: l.item, size: l.size }; await call('scanLearn', cust.trim(), { ...learn, map, ord: r.v.id }); }
