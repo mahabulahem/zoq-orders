@@ -24,5 +24,5 @@ const P = 'zo.'; // العنوان مشترك مع برامج أخرى، فلك�
 export const mem = {
   get(k, d = null) { try { return JSON.parse(localStorage.getItem(P + k)) ?? d; } catch { return d; } },
   set(k, v) { try { v == null ? localStorage.removeItem(P + k) : localStorage.setItem(P + k, JSON.stringify(v)); } catch { /* التخزين ممتلئ أو ممنوع */ } },
-  clear() { try { for (const k of Object.keys(localStorage)) if (k.startsWith(P) && k !== P + 'mode' && k !== P + 'big') localStorage.removeItem(k); } catch { /* كذلك */ } }
+  clear() { try { for (const k of Object.keys(localStorage)) if (k.startsWith(P) && !['mode', 'big', 'theme', 'skin'].includes(k.slice(P.length))) localStorage.removeItem(k); } catch { /* كذلك */ } }
 };

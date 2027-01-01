@@ -1,9 +1,11 @@
 // قائمة الطلبيات، وصفحة الطلبية بكل خطواتها
 import { h, dmy, fmt, ltr, dz, sum, has, mem } from './util.js';
-import { st, S, KIND, isMgr, isProd, isCust, can, order, linesOf, remain, qtyOf, net, editable, batches, nextStep, waiting } from './state.js';
-import { page, on, call, go, link, back, render, toast, ask, box, closeBox, money, pill, empty } from './app.js';
+import { st, S, KIND, isMgr, isProd, isCust, can, order, linesOf, remain, qtyOf, net, editable, batches, nextStep, waiting, cust, lost } from './state.js';
+import { page, on, act, call, go, link, back, render, toast, ask, box, closeBox, money, pill, empty } from './app.js';
 import { icon } from './icons.js';
 import { share } from './doc.js';
+import { swipe } from './swipe.js';
+import './photo.js';
 
 export const count = (n, one, two, few, many) => n === 1 ? one : n === 2 ? two : `${n} ${n % 100 >= 3 && n % 100 <= 10 ? few : many}`;
 export const nLines = n => count(n, 'بند واحد', 'بندان', 'بنود', 'بنداً');
@@ -11,7 +13,8 @@ export const nOrders = n => count(n, 'طلبية واحدة', 'طلبيتان', 
 
 let flt = '', find = '', max = 60;
 const pass = o => flt === 'wait' ? waiting(o) : flt === 'ok' ? !!o.reconAt : !flt || o.status === flt;
-export const row = o => h`<a class="row" href="${link('order', o.id)}"><span class="g"><b>${o.cust}</b><small>${ltr(o.no)} · ${ltr(dmy(o.date))} · ${dz(qtyOf(o.id))}</small></span><span class="e">${!isProd() && h`<b>${money(net(o))}</b>`}<span>${o.reconAt && pill(icon('ok'), 'okk')}${pill(o.status, KIND[o.status])}</span></span></a>`;
+const ez = () => document.body.classList.contains('ez');
+export const row = o => swipe(h`<a class="row" data-k0="${o.id}" href="${link('order', o.id)}"><span class="g"><b>${o.cust}</b><small>${ltr(o.no)} · ${ltr(dmy(o.date))} · ${dz(qtyOf(o.id))}</small></span><span class="e">${!isProd() && h`<b>${money(net(o))}</b>`}<span>${o.reconAt && pill(icon('ok'), 'okk')}${pill(lost(o) ? 'فاتورتها محذوفة' : o.status, KIND[o.status])}</span></span></a>`, [['wa', 'واتساب', 'whats', 'blue', o.id, 'order'], can('add') && ['again', 'تكرار', 'undo', 'gold', o.id], editable(o) && ['edit', 'تعديل', 'edit', '', o.id]]);
 const list = () => {
   const L = st.orders.filter(o => pass(o) && (!find || has([o.cust, o.no, o.note, ...linesOf(o.id).flatMap(l => [l.item, l.clause, l.ref])].join(' '), find)));
   return L.length ? h`${L.slice(0, max).map(row)}${L.length > max && h`<button class="btn sec" data-do="moreRows">عرض المزيد (${L.length - max})</button>`}` : empty(st.orders.length ? 'لا توجد نتيجة.' : 'لا توجد طلبيات بعد.');
@@ -68,7 +71,9 @@ page('order', {
         ${B2('ملف PDF', 'pdf', 'pdf', 'order')}${B2('واتساب', 'whats', 'wa', 'order')}
         ${B.length > 0 && h`${B2('PDF التسليم', 'pdf', 'pdf', 'deliv')}${B2('واتساب التسليم', 'whats', 'wa', 'deliv')}`}
         ${can('add') && B2('تكرار الطلبية', 'undo', 'again')}
-        ${isMgr() && can('export') && [S.deliv, S.exp].includes(o.status) && B2(o.status === S.exp ? 'إعادة التصدير' : 'تصدير مباشرة', 'send', 'step', 'export')}
+        ${isMgr() && can('export') && ([S.deliv, S.exp].includes(o.status) || lost(o)) && B2(o.status === S.deliv ? 'تصدير مباشرة' : 'إعادة التصدير', 'send', 'step', 'export')}
+        ${st.pics.includes(id) && B2('صورة الطلبية', 'cam', 'ordPics')}
+        ${isMgr() && can('export') && o.status === S.post && o.bookAt && !lost(o) && B2('إلغاء التصدير', 'back', 'unpost')}
         ${isMgr() && can('export') && [S.rev, S.exp].includes(o.status) && B2('إعادة فتح للتعديل', 'back', 'setSt', S.deliv)}
         ${o.status === S.req && can('edit') && !isProd() && B2('إعادة إلى مسودة', 'back', 'setSt', S.draft)}
         ${(isMgr() && can('delete') || isCust() && can('edit') && [S.draft, S.req].includes(o.status)) && B2('حذف', 'del', 'delOrd', '', 'sec red')}</div>`;
@@ -78,15 +83,23 @@ page('order', {
 const status = async (id, to, say) => { if (await call(to === S.rev ? 'ordReview' : 'ordStatus', id, to)) { render(true); toast(say); } };
 export const steps = {
   send: id => status(id, S.req, 'أُرسلت الطلبية'), start: id => status(id, S.prod, 'بدأ الإنتاج'), deliver: id => go(document.body.classList.contains('ez') ? 'edeliv' : 'deliv', id), review: id => status(id, S.rev, 'تمت المراجعة'),
+  // المعاينة قبل التصدير: لأي حساب في الدفتر، وبأي أسطر ومجموع
   async export(id) {
+    const o = order(id), c = cust(o.cust), D = batches(id).flatMap(b => b.lines), zero = D.filter(l => !(+l.price > 0)); if (!D.length) return toast('لا يوجد تسليم مسجّل لهذه الطلبية', true);
+    if (!c?.book) return act('linkBox', c.id, id);
     const r = await call('yarnFor', id); if (!r) return;
-    box('تصدير كفاتورة', h`${st.cfg.trial && h`<p class="note">الربط مع دفتر المعمل لم يُفعَّل في النسخة التجريبية. تتغيّر حالة الطلبية هنا فقط.</p>`}${order(id).status === S.exp && h`<p class="note">سبق تصدير هذه الطلبية. احذف الفاتورة السابقة من دفتر المعمل قبل تثبيت الجديدة.</p>`}
-      <h3>الخيط المقدَّر</h3><div class="rows">${r.v.rows.map(y => h`<div class="row"><span class="g">${y.type} ${y.color}</span><b>${fmt(y.kg)} كغ</b></div>`)}</div><button class="btn" data-do="exportGo" data-a="${id}">تصدير</button>`);
+    box('تصدير إلى معمل ذوق', h`<div class="card"><small class="mut">الحساب في معمل ذوق</small><div class="tot"><b>${c.book}</b><button class="btn sec sm" data-do="linkBox" data-a="${c.id}" data-b="${id}">تغيير</button></div></div>
+      ${o.status === S.exp && h`<p class="note">سبق تصدير هذه الطلبية من البرنامج القديم. تأكد أن فاتورتها غير موجودة في معمل ذوق.</p>`}${zero.length > 0 && h`<p class="note">${nLines(zero.length)} بلا سعر: ${zero.map(l => l.item).join('، ')}</p>`}
+      <div class="rows">${D.map(l => h`<div class="row"><span class="g"><b>${l.item}</b><small>${ltr(l.size)}${l.color && ' · ' + l.color}${l.clause && h` · ${ltr(l.clause)}`}</small></span><span class="e"><b>${money(l.total)}</b><small>${fmt(l.qty)} × ${money(l.price)}</small></span></div>`)}</div>
+      ${+o.rejects > 0 && h`<div class="tot"><span>النخب</span><b class="red">${money(-o.rejects)}</b></div>`}<div class="tot"><span>${dz(sum(D, l => l.qty))}</span><b>${money(sum(D, l => l.total) - (+o.rejects || 0))}</b></div>
+      ${r.v.rows.length > 0 && h`<h3>الخيط المقدَّر</h3><div class="rows">${r.v.rows.map(y => h`<div class="row"><span class="g">${y.type} ${y.color}</span><b>${fmt(y.kg)} كغ</b></div>`)}</div>`}
+      <form data-go="exportGo"><input type="hidden" name="id" value="${id}"><label class="f"><span>تاريخ الفاتورة</span><input type="date" name="date" value="${D.map(l => l.date).sort().at(-1) || o.date}"></label><button class="btn">تصدير الفاتورة</button></form>`);
   }
 };
 on({
-  step: (id, el) => steps[el.dataset.b](id), setSt: (id, el) => status(id, el.dataset.b, 'تغيّرت الحالة'), edit: id => go('write', id), deliv: id => go('deliv', id), again: id => go(document.body.classList.contains('ez') ? 'enew' : 'write', document.body.classList.contains('ez') ? 'copy' : 'new', id),
-  async exportGo(id) { closeBox(); if (await call('ordExport', id)) { render(true); toast('تم التصدير'); } },
+  exportAsk: id => steps.export(id), step: (id, el) => steps[el.dataset.b](id), setSt: (id, el) => status(id, el.dataset.b, 'تغيّرت الحالة'), edit: id => ez() ? act('eChange', id) : go('write', id), deliv: id => go('deliv', id), again: id => go(document.body.classList.contains('ez') ? 'enew' : 'write', document.body.classList.contains('ez') ? 'copy' : 'new', id),
+  async exportGo(d) { const r = await call('ordExport', d.id, d.date); if (r) { closeBox(); render(true); toast(`صارت الفاتورة رقم ${order(d.id).invId} في معمل ذوق`); } },
+  unpost: id => ask('إلغاء التصدير', `تُحذف الفاتورة ${order(id).invId} من معمل ذوق، وتعود الطلبية إلى «مراجَعة».`, 'حذف الفاتورة', 'unpostGo', id), async unpostGo(id) { closeBox(); if (await call('ordUnpost', id)) { render(true); toast('أُلغي التصدير'); } },
   pdf: (id, el) => share.pdf(id, el.dataset.b), wa: (id, el) => share.whats(id, el.dataset.b),
   delOrd: id => ask('حذف الطلبية', `تُحذف طلبية ${order(id).cust} رقم ${order(id).no} مع بنودها وتسليماتها.${isMgr() ? ' يمكن استرجاعها من «آخر التغييرات».' : ''}`, 'حذف', 'delOrdGo', id),
   async delOrdGo(id) { closeBox(); if (await call('ordDelete', id)) { toast('حُذفت الطلبية'); back(document.body.classList.contains('ez') ? 'eorders' : 'orders'); } }

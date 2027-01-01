@@ -1,14 +1,14 @@
 // المزيد: الحساب والحسابات والإعدادات والسجل
 import { h, ltr, dmy, fmt, mem, toNum } from './util.js';
-import { st, isMgr, can, PERMS, custNames, easy } from './state.js';
+import { st, isMgr, isCust, can, PERMS, custNames, easy } from './state.js';
 import { page, on, act, call, go, link, render, swap, back, toast, ask, box, closeBox, signOut, home, money, empty } from './app.js';
 import { icon } from './icons.js';
 import { opt, f } from './write.js';
+import { themeName } from './theme.js';
+import { splash, splashReady } from './splash.js';
 
-export const VERSION = '1.00';
+export const VERSION = '1.10';
 const adm = () => isMgr() && can('admin');
-export function theme() { const v = mem.get('theme', 'auto'), d = v === 'dark' || v === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches; document.documentElement.dataset.theme = d ? 'dark' : 'light'; }
-matchMedia('(prefers-color-scheme: dark)').addEventListener('change', theme);
 const seg = (act, v, L) => h`<div class="seg">${L.map(([k, t]) => h`<button data-do="${act}" data-a="${k}" aria-pressed="${String(v === k)}">${t}</button>`)}</div>`;
 
 
@@ -19,14 +19,13 @@ page('more', {
     return h`<section class="card head"><div><h2>${st.me.name}</h2><small>${st.me.role} · ${PERMS[st.me.perm][0]}</small></div></section>
       <h2 class="sec">طريقة العمل</h2>${seg('mode', easy() ? 'easy' : 'adv', [['easy', 'الوضع السهل'], ['adv', 'الوضع المتطور']])}
       <h2 class="sec">الخط</h2>${seg('bigger', mem.get('big') ? '1' : '', [['', 'عادي'], ['1', 'كبير']])}
-      <h2 class="sec">الخلفية</h2>${seg('theme', mem.get('theme', 'auto'), [['auto', 'حسب الجهاز'], ['light', 'بيضاء'], ['dark', 'سوداء']])}
-      <div class="rows gap">${adm() && h`${go('users', 'cust', 'الحسابات', st.users.length)}${go('settings', 'cfg', 'إعدادات المعمل')}${go('log', 'clock', 'آخر التغييرات')}`}${b('pin', 'key', 'تغيير رمز الدخول')}${st.me.owner && st.cfg.trial && b('bring', 'sync', 'جلب آخر البيانات من البرنامج القديم')}${b('out', 'out', 'تسجيل الخروج', 'red')}</div>
+      <div class="rows gap">${go('look', 'drop', 'الألوان والتصميم', themeName())}${!isCust() && h`${go('tools', 'merch', 'الأدوات')}${easy() && go('custs', 'cust', 'الزبائن')}`}${isMgr() && can('edit') && go('learn', 'idea', 'ما تعلّمه البرنامج')}${b('intro', 'eye', 'عرض الانترو')}${adm() && h`${go('users', 'cust', 'الحسابات', st.users.length)}${go('settings', 'cfg', 'إعدادات المعمل')}${go('log', 'clock', 'آخر التغييرات')}`}${b('pin', 'key', 'تغيير رمز الدخول')}${st.me.owner && st.cfg.trial && b('bring', 'sync', 'جلب آخر البيانات من البرنامج القديم')}${b('out', 'out', 'تسجيل الخروج', 'red')}</div>
       <p class="ver">${st.cfg.fact} · ${VERSION}</p>`;
   }
 });
 export const pinForm = first => h`<form data-go="pinGo">${f('الرمز الجديد', h`<input name="a" type="password" inputmode="numeric" autocomplete="new-password" minlength="6" maxlength="8" required>`)}${f('الرمز مرة ثانية', h`<input name="b" type="password" inputmode="numeric" autocomplete="new-password" minlength="6" maxlength="8" required>`)}<small class="mut">من 6 إلى 8 أرقام</small><button class="btn">حفظ الرمز</button></form>`;
 on({
-  mode(m) { mem.set('mode', m); swap(home()); }, bigger(v) { mem.set('big', v ? 1 : null); render(true); }, theme(v) { mem.set('theme', v); theme(); render(true); },
+  mode(m) { mem.set('mode', m); swap(home()); }, bigger(v) { mem.set('big', v ? 1 : null); render(true); }, intro() { splash(); splashReady(); },
   pin: () => box('تغيير رمز الدخول', pinForm()), async pinGo(d) { if (d.a !== d.b) return toast('الرمزان غير متطابقين', true); if (await call('myPin', d.a)) { closeBox(); render(); toast('تغيّر رمز الدخول'); act('entered'); } },
   out: () => ask('تسجيل الخروج', 'تحتاج رمز الدخول للعودة.', 'خروج', 'outGo'), async outGo() { closeBox(); await call('logout'); signOut(); },
   bring: () => box('جلب آخر البيانات', h`<p class="note">تُستبدل كل بيانات هذه النسخة ببيانات البرنامج القديم، ويُمحى ما أُدخل هنا للتجربة.</p><form data-go="bringGo">${f('رمز المدير في البرنامج القديم', h`<input name="p" type="password" inputmode="numeric" autocomplete="off" required>`)}<button class="btn red">استبدال البيانات</button></form>`),
@@ -50,7 +49,7 @@ on({ async cfgGo(d) { if (await call('cfgSave', { ...d, spx: toNum(d.spx), pol: 
 
 // ——— السجل ———
 let logs = null;
-const ACT = { add: 'أضاف', update: 'عدّل', delete: 'حذف', status: 'غيّر حالة', deliv: 'سجّل تسليم', pin: 'غيّر رمز الدخول', settings: 'غيّر الإعدادات', reconcile: 'طابق حساب', restore: 'استرجع' }, KEY = { ord: 'الطلبية', dln: 'دفعة تسليم للطلبية', cat: 'الصنف', usr: 'الحساب', pay: 'دفعة من', cfg: '' };
+const ACT = { add: 'أضاف', update: 'عدّل', delete: 'حذف', status: 'غيّر حالة', deliv: 'سجّل تسليم', pin: 'غيّر رمز الدخول', settings: 'غيّر الإعدادات', reconcile: 'طابق حساب', restore: 'استرجع', export: 'صدّر إلى معمل ذوق', unexport: 'ألغى تصدير', hide: 'أخفى', show: 'أظهر', price: 'غيّر أسعار' }, KEY = { ord: 'الطلبية', dln: 'دفعة تسليم للطلبية', cat: 'الصنف', cust: 'الزبون', usr: 'الحساب', pay: 'دفعة من', cfg: '' };
 const say = l => { const i = l.info || {}; return [i.no || i.item || i.name || i.cust || '', i.no && i.cust, i.from && i.to && `${i.from} ← ${i.to}`, i.amount && fmt(i.amount)].filter(Boolean).join(' · '); };
 page('log', {
   title: 'آخر التغييرات', back: 'more', tab: 'more', both: true, ok: adm,

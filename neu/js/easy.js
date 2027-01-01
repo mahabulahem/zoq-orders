@@ -1,6 +1,6 @@
 // الوضع السهل: سؤال واحد في كل شاشة. يكتب في المسودة نفسها التي يستعملها الوضع المتطور
 import { h, $, fmt, dz, dmy, ltr, sum, toNum, has, uniq, mem } from './util.js';
-import { st, S, KIND, isMgr, isProd, isCust, can, order, linesOf, remain, qtyOf, net, editable, nextStep, items, groups, sizes, colors, grpOf, pickSize, custNames, usual, lastQty } from './state.js';
+import { st, S, KIND, isMgr, isProd, isCust, can, easy, order, linesOf, remain, qtyOf, net, editable, nextStep, items, groups, sizes, colors, grpOf, pickSize, custNames, custPhone, usual, lastQty } from './state.js';
 import { page, on, act, link, go, swap, render, back, toast, ask, money, pill, empty } from './app.js';
 import { icon } from './icons.js';
 import { nLines, count } from './orders.js';
@@ -15,19 +15,20 @@ const todo = s => st.orders.filter(o => o.status === s);
 
 // ——— البداية ———
 page('e', {
-  title: () => st.cfg.fact.split(' ').slice(0, 2).join(' ') || 'طلبات ذوق', tab: 'e',
+  title: 'طلبات ذوق', tab: 'e',
   view() {
     const t = new Date().getHours(), d = waitingDraft(), A = todo(S.req), B = todo(S.prod), left = sum([...A, ...B], o => sum(remain(o.id), l => l.remain));
     return h`<div class="ezq"><h1>${t < 12 ? 'صباح الخير' : 'مساء الخير'}</h1><p>${new Date().toLocaleDateString('ar-SY-u-nu-latn', { weekday: 'long', day: 'numeric', month: 'long' })}</p></div>
       <div class="ezn"><button data-do="go" data-a="eorders" data-b="new"><small>بانتظار الإنتاج</small><b>${A.length}</b></button><button data-do="go" data-a="eorders" data-b="run"><small>باقي للتسليم</small><b>${dz(left)}</b></button></div>
       <div class="ezg c2">${d && big('go2', 'enew/basket', 'note', 'أكمل الطلبية', h`${d.cust || 'بلا اسم'} · ${nLines(d.lines.length)}`, 'wide')}
-        ${can('add') && h`${big('eNew', '', 'plus', 'طلبية جديدة', '', 'star')}${!isCust() && st.cfg.gem ? big('eImg', '', 'cam', 'طلبية من صورة', '', 'pure') : ''}${st.orders.length > 0 && big('go', 'eagain', 'undo', 'تكرار طلبية', '', isCust() || !st.cfg.gem ? 'pure' : '')}`}
+        ${can('add') && h`${big('eNew', '', 'plus', 'طلبية جديدة', '', 'star')}${!isCust() && big('eImg', '', 'cam', 'طلبية من صورة', '', 'pure')}${st.orders.length > 0 && big('go', 'eagain', 'undo', 'تكرار طلبية', '', isCust() ? 'pure' : '')}`}
         ${!isCust() && can('edit') && big('go2', 'eorders/new', 'machine', 'بدء الإنتاج', A.length ? count(A.length, 'طلبية واحدة', 'طلبيتان', 'طلبيات', 'طلبية') : '')}
         ${!isCust() && can('add') && big('go2', 'eorders/run', 'truck', 'تسجيل تسليم', B.length ? count(B.length, 'طلبية واحدة', 'طلبيتان', 'طلبيات', 'طلبية') : '')}
-        ${big('go', 'eorders', 'sheet', isCust() ? 'طلبياتي' : 'كل الطلبيات')}${big('go', 'items', 'sock', 'الأصناف')}</div>`;
+        ${big('go', 'eorders', 'sheet', isCust() ? 'طلبياتي' : 'كل الطلبيات')}${isCust() ? big('go', 'items', 'sock', 'الأصناف') : h`${big('go', 'custs', 'cust', 'الزبائن')}${big('go', 'tools', 'merch', 'الأدوات')}`}</div>`;
   }
 });
 on({
+  fromCalc(L) { dr.start(); const d = D(); d.lines = L.map(l => ({ ...pickSize({ ...dr.line(), item: l.item, grp: grpOf(l.item) }, l.size), qty: toNum(l.q) })); dr.touch(); go(...easy() ? ['enew', isCust() ? 'basket' : 'cust'] : ['write', 'new']); },
   go2: a => go(...a.split('/')), eback: a => swap(...a.split('/')),
   eNew() { if (waitingDraft()) return ask('طلبية جديدة', 'لديك طلبية لم تُرسل بعد. تُمسح إذا بدأت من جديد.', 'مسح والبدء من جديد', 'eFresh'); fresh(); }, eFresh: () => fresh(), eImg() { if (!waitingDraft()) dr.start(); else D(); act('readImg'); }
 });
@@ -38,7 +39,7 @@ let cur = null, q = '', grp = '', val = '', typed = false, fromBasket = false; /
 const same = (l, x = cur) => l.item === x.item && l.size === x.size && (l.color || '') === (x.color || '') && !l.clause && !l.ref;
 const steps = {
   cust() {
-    const last = uniq(st.orders.map(o => o.cust)), N = uniq([...last, ...custNames()]);
+    const last = uniq(st.orders.map(o => o.cust)), N = uniq([...last, ...custNames()]).filter(n => custNames().includes(n));
     return h`${hd('لمن الطلبية؟')}${N.length > 8 && finder('زبون')}<div class="ezg">${big('eCustNew', '', 'plus', 'زبون جديد')}</div><div class="ezg" id="list">${custList(N)}</div>`;
   },
   name: () => h`${hd('ما اسم الزبون؟')}<form class="ezg" data-go="eName"><input class="ezin" name="cust" required autocomplete="off" placeholder="الاسم" aria-label="اسم الزبون"><input class="ezin" name="phone" inputmode="tel" autocomplete="off" placeholder="الهاتف، اختياري" aria-label="الهاتف"><button class="ezb star mid"><span><b>التالي</b></span></button></form>`,
@@ -56,8 +57,8 @@ const steps = {
   basket() {
     const d = D(), t = dr.total(), draft = !d.id || d.status === S.draft;
     return h`${hd(d.id ? 'تعديل الطلبية' : 'مراجعة الطلبية')}${!isCust() && (d.id ? h`<div class="ezitem"><b>${d.cust}</b></div>` : big('go2', 'enew/cust', 'cust', d.cust || 'اختر الزبون', 'الزبون'))}
-      <div class="ezrows">${d.lines.map((l, i) => h`<div class="ezitem"><div><span>${ltr(l.size)}${l.color && ' · ' + l.color}${l.clause && ' · ' + l.clause}${l.ref && ' · طلبية ' + l.ref}</span><b>${l.item}</b></div><strong>${dz(toNum(l.qty))}</strong><p><button data-do="eEdit" data-a="${i}">${icon('edit')}الكمية</button><button data-do="eDel" data-a="${i}">${icon('del')}حذف</button></p></div>`)}</div>
-      ${big('eMore', '', 'plus', d.lines.length ? 'صنف آخر' : 'أضف صنفاً')}<textarea class="ezin" rows="1" data-in="d" data-k="note" placeholder="ملاحظة، اختياري" aria-label="ملاحظة">${d.note}</textarea>
+      <div class="ezrows">${d.lines.map((l, i) => h`<div class="ezitem"><div><span>${ltr(l.size)}${l.color && ' · ' + l.color}${l.clause && ' · ' + l.clause}${l.ref && ' · طلبية ' + l.ref}</span><b>${l.item}</b>${l.note && h`<span>${l.note}</span>`}</div><strong>${dz(toNum(l.qty))}</strong><p><button data-do="eEdit" data-a="${i}">${icon('edit')}الكمية</button><button data-do="eDel" data-a="${i}">${icon('del')}حذف</button></p></div>`)}</div>
+      ${d.pics && big('draftPics', '', 'eye', 'عرض صورة الطلبية')}${big('eMore', '', 'plus', d.lines.length ? 'صنف آخر' : 'أضف صنفاً')}<textarea class="ezin" rows="1" data-in="d" data-k="note" placeholder="ملاحظة، اختياري" aria-label="ملاحظة">${d.note}</textarea>
       ${d.lines.length > 0 && h`<div class="ezsum"><div><span>الكمية</span><b>${dz(t.qty)}</b></div>${!isProd() && h`<div><span>الإجمالي</span><b>${money(t.sum)}</b></div>`}</div>${big('eSend', draft ? '1' : '', 'send', d.id && !draft ? 'حفظ التعديل' : 'إرسال الطلبية', '', 'star')}${big('eDrop', '', 'del', d.id ? 'تراجع عن التعديل' : 'إلغاء الطلبية', '', 'no')}`}`;
   }
 };
@@ -76,8 +77,8 @@ const step = s => { q = ''; typed = false; go('enew', s); };
 const askQty = () => { const l = D().lines.find(l => same(l)); val = l ? String(l.qty) : ''; step('qty'); };
 const afterSize = () => { const c = colors(cur.item, cur.size); if (c.length > 1) step('color'); else { cur.color = c[0]; askQty(); } };
 on({
-  eFind(v) { q = v; const s = location.hash.split('/')[1]; $('#list').innerHTML = h`${s === 'cust' ? custList(uniq([...st.orders.map(o => o.cust), ...custNames()])) : itemList()}`; }, eGrp(g) { grp = g; q = ''; render(true); },
-  eCust(n) { const d = D(); d.cust = n; d.phone = st.orders.find(o => o.cust === n && o.phone)?.phone || ''; dr.touch(); step(d.lines.length ? 'basket' : 'items'); }, eCustNew: () => step('name'),
+  eFind(v) { q = v; const s = location.hash.split('/')[1]; $('#list').innerHTML = h`${s === 'cust' ? custList(custNames()) : itemList()}`; }, eGrp(g) { grp = g; q = ''; render(true); },
+  eCust(n) { const d = D(); d.cust = n; d.phone = custPhone(n); dr.touch(); step(d.lines.length ? 'basket' : 'items'); }, eCustNew: () => step('name'),
   eName(f) { const d = D(); if (!f.cust.trim()) return; d.cust = f.cust.trim(); d.phone = f.phone; dr.touch(); step(d.lines.length ? 'basket' : 'items'); },
   eItem(i) { const z = sizes(i); fromBasket = false; cur = { ...dr.line(), item: i, grp: grpOf(i) }; if (z.length > 1) step('size'); else { cur.size = z[0]; afterSize(); } },
   eSize(z) { cur = { ...dr.line(), item: cur.item, grp: cur.grp, size: z }; afterSize(); }, eColor(c) { cur.color = c; askQty(); },
@@ -113,10 +114,10 @@ page('eorder', {
   title: id => 'طلبية ' + order(id).no, tab: 'eorders', back: 'eorders', ok: id => !!order(id),
   view(id) {
     const o = order(id), s = nextStep(o), R = remain(id), run = o.status === S.prod;
-    return h`${hd(o.cust, h`${ltr(dmy(o.date))} · ${o.status}`)}${o.note && h`<div class="ezitem"><b>${o.note}</b></div>`}<div class="ezrows">${R.map(l => h`<div class="ezitem"><div><span>${ltr(l.size)}${l.color && ' · ' + l.color}${l.clause && ' · ' + l.clause}</span><b>${l.item}</b></div><strong>${dz(l.ordered)}</strong>${run && l.delivered > 0 && h`<span>سُلّم ${fmt(l.delivered)} · باقي ${fmt(l.remain)}</span>`}</div>`)}</div>
+    return h`${hd(o.cust, h`${ltr(dmy(o.date))} · ${o.status}`)}${o.note && h`<div class="ezitem"><b>${o.note}</b></div>`}<div class="ezrows">${R.map(l => h`<div class="ezitem"><div><span>${ltr(l.size)}${l.color && ' · ' + l.color}${l.clause && ' · ' + l.clause}</span><b>${l.item}</b>${l.note && h`<span>${l.note}</span>`}</div><strong>${dz(l.ordered)}</strong>${run && l.delivered > 0 && h`<span>سُلّم ${fmt(l.delivered)} · باقي ${fmt(l.remain)}</span>`}</div>`)}</div>
       <div class="ezsum"><div><span>الكمية</span><b>${dz(qtyOf(id))}</b></div>${!isProd() && h`<div><span>الإجمالي</span><b>${money(net(o))}</b></div>`}</div>
-      <div class="ezg">${s && s[0] !== 'export' && h`<button class="ezb star" data-do="step" data-a="${id}" data-b="${s[0]}"><i>${icon({ send: 'send', start: 'machine', deliver: 'truck', review: 'ok' }[s[0]])}</i><span><b>${s[1]}</b></span></button>`}
-        ${editable(o) && [S.draft, S.req].includes(o.status) && big('eChange', id, 'edit', 'تعديل الطلبية')}${waBtn(id, 'order')}${h`<button class="ezb" data-do="pdf" data-a="${id}" data-b="order"><i>${icon('pdf')}</i><span><b>ملف PDF</b></span></button>`}${can('add') && big('again', id, 'undo', 'تكرار الطلبية')}
+      <div class="ezg">${s && h`<button class="ezb star" data-do="step" data-a="${id}" data-b="${s[0]}"><i>${icon({ send: 'send', start: 'machine', deliver: 'truck', review: 'ok', export: 'link' }[s[0]])}</i><span><b>${s[1]}</b></span></button>`}
+        ${st.pics.includes(id) && big('ordPics', id, 'cam', 'صورة الطلبية')}${editable(o) && [S.draft, S.req].includes(o.status) && big('eChange', id, 'edit', 'تعديل الطلبية')}${waBtn(id, 'order')}${h`<button class="ezb" data-do="pdf" data-a="${id}" data-b="order"><i>${icon('pdf')}</i><span><b>ملف PDF</b></span></button>`}${can('add') && big('again', id, 'undo', 'تكرار الطلبية')}
         ${(isMgr() && can('delete') || isCust() && can('edit') && [S.draft, S.req].includes(o.status)) && big('delOrd', id, 'del', 'حذف الطلبية', '', 'no')}</div>`;
   }
 });
@@ -130,7 +131,7 @@ page('edeliv', {
     if (V?.id !== id || V.batch) openDeliv(id); const o = order(id), L = V.lines, left = sum(remain(id), l => l.remain), now = sum(L, l => toNum(l.qty));
     if (s === 'qty' && L[at]) return h`${hd('كم دزينة سُلّمت؟', h`${L[at].item} · ${ltr(L[at].size)} · باقي ${fmt(L[at].want)}`)}<div class="ezamt" id="amt" aria-live="polite">${amt()}</div><div class="eztip"><button data-do="eSet" data-a="${L[at].want}">كل الباقي ${fmt(L[at].want)}</button><button data-do="eSet" data-a="0">لم يُسلَّم</button></div><div class="ezpad">${[1, 2, 3, 4, 5, 6, 7, 8, 9, '.', 0].map(k => h`<button data-do="eKey" data-a="${k}">${k}</button>`)}<button data-do="eKey" data-a="x" aria-label="مسح آخر رقم">${icon('bksp')}</button></div>${big('dvQ', '', '', 'حفظ', '', 'star mid')}`;
     if (s === 'end') return h`${hd('هل انتهت الطلبية؟', now < left ? h`يبقى ${dz(left - now)} دون تسليم` : 'سُلّم كل المطلوب')}<div class="ezg">${big('dvDone', '1', 'ok', 'نعم، انتهت', now < left ? 'تُغلق على ما سُلّم فقط' : '', now < left ? '' : 'star')}${big('dvDone', '', 'clock', 'لا، يبقى تسليم لاحقاً', '', now < left ? 'star' : '')}</div>`;
-    return h`${hd('ماذا سُلّم اليوم؟', h`${o.cust} · ${ltr(o.no)}`)}<div class="ezrows">${L.map((l, i) => h`<button class="ezrow" data-do="dvPick" data-a="${i}"><span><b>${l.item}</b><small>${ltr(l.size)}${l.color && ' · ' + l.color}${l.clause && ' · ' + l.clause} · باقي ${fmt(l.want)}</small></span><b class="${toNum(l.qty) ? '' : 'zero'}">${fmt(l.qty)}</b>${icon('edit')}</button>`)}</div>
+    return h`${hd('ماذا سُلّم اليوم؟', h`${o.cust} · ${ltr(o.no)}`)}<div class="ezrows">${L.map((l, i) => h`<button class="ezrow" data-do="dvPick" data-a="${i}"><span><b>${l.item}</b><small>${ltr(l.size)}${l.color && ' · ' + l.color}${l.clause && ' · ' + l.clause} · باقي ${fmt(l.want)}</small>${l.note && h`<small>${l.note}</small>`}</span><b class="${toNum(l.qty) ? '' : 'zero'}">${fmt(l.qty)}</b>${icon('edit')}</button>`)}</div>
       <div class="ezsum"><div><span>المجموع</span><b>${dz(now)}</b></div></div>${now > 0 || !L.length ? big('go2', `edeliv/${id}/end`, 'ok', 'التالي', '', 'star') : ''}${big('dvZero', '', '', now > 0 ? 'ابدأ من الصفر' : 'كل الباقي', '', 'mid')}`;
   }
 });

@@ -5,6 +5,8 @@ import { sum, uniq, mem } from './util.js';
 export let st = null;
 export const setState = s => { st = s; };
 
+// فاتورة الطلبية حُذفت من دفتر معمل ذوق بعد تصديرها
+export const lost = o => o.status === S.post && !!o.invId && isMgr() && !st.inv.includes(o.invId);
 export const S = { draft: 'مسودة', req: 'تم الطلب', prod: 'بالإنتاج', deliv: 'مسلّمة', rev: 'مراجَعة', exp: 'مصدّرة', post: 'مثبّتة' };
 export const KIND = { [S.draft]: 'draft', [S.req]: 'req', [S.prod]: 'prod', [S.deliv]: 'deliv', [S.rev]: 'rev', [S.exp]: 'exp', [S.post]: 'post' };
 export const PERMS = { view: ['اطّلاع فقط', []], add: ['إدخال فقط', ['add']], edit: ['إدخال وتعديل', ['add', 'edit']], export: ['مع المراجعة والمالية', ['add', 'edit', 'export']], full: ['إدارة كاملة', ['add', 'edit', 'export', 'delete', 'admin']] };
@@ -33,7 +35,7 @@ export function nextStep(o) {
   if (isCust()) return null;
   if (o.status === S.req && can('edit')) return ['start', 'ابدأ الإنتاج'];
   if (o.status === S.prod && can('add')) return ['deliver', 'تسجيل تسليم'];
-  if (isMgr() && can('export')) { if (o.status === S.deliv) return ['review', 'تمت المراجعة']; if (o.status === S.rev) return ['export', 'تصدير كفاتورة']; }
+  if (isMgr() && can('export')) { if (o.status === S.deliv) return ['review', 'تمت المراجعة']; if (o.status === S.rev) return ['export', 'تصدير إلى معمل ذوق']; }
   return null;
 }
 
@@ -51,8 +53,9 @@ export function pickSize(l, size) { // الوزن والسعر واللون من
 }
 
 // ——— الزبائن ———
-export const custNames = () => uniq([...st.orders, ...st.payments, ...st.users].map(x => x.cust).filter(Boolean)).sort((a, b) => a.localeCompare(b, 'ar'));
-export const custPhone = c => st.users.find(u => u.cust === c && u.phone)?.phone || st.orders.find(o => o.cust === c && o.phone)?.phone || '';
+export const cust = c => st.custs.find(x => x.name === c);
+export const custNames = all => st.custs.filter(c => all || !c.hidden).map(c => c.name).sort((a, b) => a.localeCompare(b, 'ar'));
+export const custPhone = c => cust(c)?.phone || st.users.find(u => u.cust === c && u.phone)?.phone || st.orders.find(o => o.cust === c && o.phone)?.phone || '';
 export function custStats(c) {
   const O = st.orders.filter(o => o.cust === c), P = st.payments.filter(p => p.cust === c), t = sum(O, o => o.total), rej = sum(O, o => o.rejects), paid = sum(P, p => p.amount);
   return { orders: O, pays: P.slice().sort((a, b) => a.date < b.date ? 1 : -1), rejects: rej, net: t - rej, paid, balance: Math.round((t - rej - paid) * 100) / 100, last: O[0]?.date || '' };
