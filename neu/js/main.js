@@ -3,7 +3,7 @@ import { h, $, mem } from './util.js';
 import { st, isCust, isMgr, easy } from './state.js';
 import { setShell, render, refresh, call, on, link, go, box, toast, closeBox, swap, back, home } from './app.js';
 import { icon } from './icons.js';
-import './orders.js'; import './write.js'; import './deliv.js'; import './cust.js'; import './cat.js'; import './read.js'; import './easy.js'; import { setRender } from './tools.js';
+import './orders.js'; import './write.js'; import './deliv.js'; import './cust.js'; import './cat.js'; import './read.js'; import './easy.js'; import './easy-read.js'; import { setRender } from './tools.js';
 import { moved, pinForm } from './admin.js';
 import { theme, fromAccount } from './theme.js';
 import { splash, splashReady, splashStop } from './splash.js';

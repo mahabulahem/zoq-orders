@@ -6,7 +6,7 @@ import { icon } from './icons.js';
 import { opt, f } from './write.js';
 import { splash, splashReady } from './splash.js';
 
-export const VERSION = '1.13';
+export const VERSION = '1.14';
 const adm = () => isMgr() && can('admin');
 const seg = (act, v, L) => h`<div class="seg">${L.map(([k, t]) => h`<button data-do="${act}" data-a="${k}" aria-pressed="${String(v === k)}">${t}</button>`)}</div>`;
 

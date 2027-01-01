@@ -12,6 +12,7 @@ export const shrink = file => new Promise(ok => {
   i.src = u;
 });
 
+export let noPic = false; // أخفى المستخدم الصورة أثناء المراجعة
 let P = { L: [], i: 0, z: 0, x: null, y: null };
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 export const pane = (L, hide) => { if (P.L !== L) P = { L, i: 0, z: 0, x: null, y: null }; return h`<div class="ph"><div class="phs"><div class="phi"><img src="data:image/jpeg;base64,${L[P.i]}" alt="صورة الطلبية" draggable="false"><i class="hl"></i></div></div><div class="pht">${L.length > 1 && h`<b>${P.i + 1}/${L.length}</b><button class="ib" data-do="phNext" aria-label="الصورة التالية">${icon('back')}</button>`}<button class="ib" data-do="phZ" data-a="0.7" aria-label="تصغير">${icon('zout')}</button><button class="ib" data-do="phZ" data-a="1.45" aria-label="تكبير">${icon('zin')}</button>${hide && h`<button class="ib" data-do="phHide" aria-label="إظهار الصورة أو إخفاؤها">${icon('eye')}</button>`}</div></div>`; };
@@ -40,6 +41,6 @@ export function spot(img, rowBox, col) {
 export const viewPics = L => { box('صورة الطلبية', pane(L)); $('#box .sheet').style.maxWidth = '1100px'; paneOn(); };
 on({
   phZ: k => zoom(P.z * k), phNext() { P.i = (P.i + 1) % P.L.length; P.z = 0; P.x = P.y = null; const b = $('.pht b'); b.textContent = `${P.i + 1}/${P.L.length}`; $('.hl').classList.remove('on'); $('.phi img').src = 'data:image/jpeg;base64,' + P.L[P.i]; paneOn(); },
-  phHide: () => $('.rd').classList.toggle('nopic'), draftPics: () => viewPics(pics),
+  phHide: () => { noPic = $('.rd').classList.toggle('nopic'); }, draftPics: () => viewPics(pics),
   async ordPics(id) { const r = await call('pics', id); if (r?.v.length) viewPics(r.v); }
 });

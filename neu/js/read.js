@@ -1,14 +1,14 @@
 // قراءة طلبية من صورة أو من جدول إكسل، ومراجعتها بجانب الصورة، والتعلّم من التعديلات
-import { h, $, norm, toNum, uniq, ltr, fmt, sum } from './util.js';
+import { h, $, norm, toNum, uniq, ltr, fmt, sum, mem } from './util.js';
 import { st, isMgr, isCust, can, easy, sizes, colors, grpOf, groups, pickSize, custNames, custPhone, linesOf, lastQty } from './state.js';
-import { page, on, call, go, swap, render, toast, box, closeBox, back, empty } from './app.js';
+import { page, on, act, call, go, swap, render, toast, box, closeBox, back, empty } from './app.js';
 import { icon } from './icons.js';
 import { opt, f } from './write.js';
 import { shrink, pane, paneOn, spot, setPics, pics } from './photo.js';
 import * as dr from './draft.js';
 
 const COLS = { clause: ['البند', 'الكود', 'الرمز'], item: ['الصنف', 'النوع'], yarn: ['الخيط'], elastic: ['المطاط'], pack: ['التعبئه'], color: ['اللون'], pattern: ['النقش'], qty: ['العدد', 'الكميه'], total: ['الاجمالي', 'المجموع'] };
-const NAME = { clause: 'البند', item: 'الصنف', yarn: 'الخيط', elastic: 'المطاط', pack: 'التعبئة', color: 'اللون', pattern: 'النقش', extra: 'معلومات أخرى', qty: 'الكمية' }, RAW = Object.keys(NAME).filter(k => k !== 'qty');
+export const NAME = { clause: 'البند', item: 'الصنف', yarn: 'الخيط', elastic: 'المطاط', pack: 'التعبئة', color: 'اللون', pattern: 'النقش', extra: 'معلومات أخرى', qty: 'الكمية' }, RAW = Object.keys(NAME).filter(k => k !== 'qty');
 const val = v => { v = String(v ?? '').trim(); return ['\\', '-', '/', '—'].includes(v) ? '' : v; };
 export function parse(text) {
   const rows = String(text).replace(/\r/g, '').split('\n').filter(l => l.trim()), cut = l => l.includes('\t') ? l.split('\t') : l.split(/\s{2,}|[,،]/); if (!rows.length) return [];
@@ -18,11 +18,11 @@ export function parse(text) {
 }
 // كل ما في سطر الزبون يبقى مع البند: الخيط والمطاط والتعبئة واللون والنقش والمقاسات
 const spec = r => [['لون', r.color], ['خيط', r.yarn], ['مطاط', r.elastic], ['تعبئة', r.pack], ['نقش', r.pattern], ['مقاسات', sizeText(r)]].filter(([, v]) => val(v)).map(([k, v]) => `${k}: ${val(v)}`).concat(val(r.extra) || []).join(' · ');
-const sizeText = r => (Array.isArray(r.sizes) ? r.sizes : []).filter(z => z?.size).map(z => '\u200E' + z.size + (toNum(z.qty) ? `: ${toNum(z.qty)}` : '')).join('، ');
+export const sizeText = r => (Array.isArray(r.sizes) ? r.sizes : []).filter(z => z?.size).map(z => '\u200E' + z.size + (toNum(z.qty) ? `: ${toNum(z.qty)}` : '')).join('، ');
 const key = r => [r.item, r.yarn, r.color, r.pattern].map(v => norm(val(v))).join('|');
-const words = s => norm(s).split(/[\s/-]+/).map(w => w.replace(/^ال/, '')).filter(w => w.length > 1 || /\d/.test(w));
-const cands = cust => st.cat.filter(c => c.active && (cust === '*' || !c.cust || c.cust === cust));
-const isWhite = c => { const L = norm(val(c)).split(/\s*[+،,]\s*/).filter(Boolean); return L.length > 0 && L.every(x => /^ابيض/.test(x)); };
+export const words = s => norm(s).split(/[\s/-]+/).map(w => w.replace(/^ال/, '')).filter(w => w.length > 1 || /\d/.test(w));
+export const cands = cust => st.cat.filter(c => c.active && (cust === '*' || !c.cust || c.cust === cust));
+export const isWhite = c => { const L = norm(val(c)).split(/\s*[+،,]\s*/).filter(Boolean); return L.length > 0 && L.every(x => /^ابيض/.test(x)); };
 // الصنف الأقرب: ما اختاره المستخدم سابقاً لهذا الزبون أولاً، ثم تشابه الكلمات والخيط واللون.
 // اسم فيه كلمة لا يعرفها أي صنف عندنا هو صنف جديد
 export function guess(r, cust) {
@@ -43,7 +43,10 @@ function fresh(r, cust) {
 }
 
 // ——— المراجعة ———
-let M = null;
+// تبقى المراجعة محفوظة على الجهاز في الوضع السهل، فلا تضيع القراءة إذا أُغلق البرنامج في منتصفها
+export let M = mem.get('read'); if (M) for (const x of M.rows) x.doubt = new Set(x.doubt);
+export const keep = () => mem.set('read', M && !dr.D?.id ? { ...M, rows: M.rows.map(x => ({ ...x, doubt: [...x.doubt] })) } : null);
+export const dropRead = () => { M = null; keep(); };
 const make = (raw, x = {}) => { const r = { ...Object.fromEntries(RAW.map(k => [k, val(raw[k])])), sizes: raw.sizes }; return { r, orig: { ...r }, img: raw.img || 0, box: raw.box, doubt: new Set(Array.isArray(raw.doubt) ? raw.doubt : []), auto: [], ...guess(r, M.cust), color: null, qty: toNum(raw.qty) || sum(raw.sizes || [], z => toNum(z.qty)) || '', on: true, mine: false, ...x }; };
 export function review(rows, cust = '') {
   const v = {}; cust ||= dr.D.cust.trim(); if (!cust) { for (const r of rows) { const g = guess(r, '*'); for (const c of uniq(st.cat.filter(c => c.item === g.item && c.cust).map(c => c.cust))) v[c] = (v[c] || 0) + 1; } cust = Object.keys(v).sort((a, b) => v[b] - v[a])[0] || ''; }
@@ -54,10 +57,10 @@ export function review(rows, cust = '') {
   M.rows = rows.map(raw => { const c = { ...raw }, auto = []; for (const [k, a, b] of fix) if (val(raw[k]) === a) { c[k] = b; auto.push(k); } const x = make(c, { auto }); for (const k of auto) x.orig[k] = val(raw[k]); return x; });
   // عمود لكل قياس، والقياسات نفسها موجودة عندنا: سطر لكل قياس
   M.rows = M.rows.flatMap(x => { const z = (x.r.sizes || []).filter(z => toNum(z.qty) > 0); return z.length > 1 && !x.neu && x.item && z.every(q => sizes(x.item).includes(q.size)) ? z.map(q => ({ ...x, r: { ...x.r, sizes: [] }, orig: { ...x.orig }, doubt: new Set(x.doubt), size: q.size, qty: toNum(q.qty) })) : [x]; });
-  go('read');
+  easy() ? go('eread', 0) : go('read');
 }
 const pre = c => /^(.*?)[\s\-_/.]+\d+$/.exec(c)?.[1]?.toLowerCase() || '';
-function issues(x) {
+export function issues(x) {
   const out = [], c = x.r.clause, L = M.rows.filter(y => y.on && y.img === x.img), q = toNum(x.qty), last = x.item && !x.neu ? lastQty(M.cust, x.item, x.size) : [];
   if (!(q > 0)) out.push('الكمية غير مقروءة'); if (x.doubt.size) out.push('خط غير واضح: ' + [...x.doubt].map(k => NAME[k] || k).join('، '));
   if (c && L.some(y => y !== x && y.r.clause === c && y.r.color === x.r.color && y.size === x.size)) out.push('رقم البند مكرر');
@@ -68,13 +71,13 @@ function issues(x) {
   if (x.auto.length) out.push('صُحّح كما في المرات السابقة: ' + x.auto.map(k => NAME[k]).join('، '));
   return out;
 }
-function tableIssues(img) {
+export function tableIssues(img) {
   const L = M.rows.filter(x => x.on && x.img === img), out = [], t = M.total[img], q = Math.round(sum(L, x => toNum(x.qty)) * 100) / 100; if (t && t !== q) out.push(`مجموع الجدول ${fmt(t)}، والمقروء ${fmt(q)}`);
   const N = L.map(x => /^(.*?)[\s\-_/.]+(\d+)$/.exec(x.r.clause)).filter(Boolean), by = {}; for (const [, p, n] of N) (by[p] ||= []).push(+n);
   for (const p in by) { const a = Math.min(...by[p]), b = Math.max(...by[p]), miss = []; if (by[p].length > 3 && b - a < by[p].length * 1.6) for (let i = a; i < b; i++) if (!by[p].includes(i)) miss.push(`${p}-${i}`); if (miss.length) out.push('أرقام بنود غير موجودة: ' + miss.join('، ')); }
   return out;
 }
-const iss = L => L.length > 0 && h`<div class="iss">${L.map(t => h`<span>${t}</span>`)}</div>`;
+export const iss = L => L.length > 0 && h`<div class="iss">${L.map(t => h`<span>${t}</span>`)}</div>`;
 function rowView(x, i) {
   const I = uniq(cands(M.cust).map(c => c.item)), T = issues(x), cl = k => x.doubt.has(k) ? 'warn' : '', raw = (k, c) => f(NAME[k], h`<input data-in="rdRaw" data-i="${i}" data-k="${k}" data-fc="${k}" value="${x.r[k]}" ${k === 'clause' ? h`dir="ltr" autocapitalize="none" spellcheck="false"` : ''}>`, (c || '') + ' ' + cl(k)), z = x.item && !x.neu ? sizes(x.item) : [], co = x.item && x.size && !x.neu ? colors(x.item, x.size) : [], long = Math.max(x.r.item.length, x.r.color.length) > 17;
   return h`<div class="rv ${!x.on && 'offl'} ${i === M.cur && 'cur'}" data-row="${i}"><div class="rvh"><input type="checkbox" data-ch="rdOn" data-i="${i}" ${x.on ? h`checked` : ''} aria-label="تضمين السطر ${i + 1}">${raw('clause')}${f('الكمية', h`<input data-in="rd" data-i="${i}" data-k="qty" data-fc="qty" inputmode="decimal" value="${x.qty}">`, 'q ' + (toNum(x.qty) > 0 ? cl('qty') : 'miss'))}</div><div data-iss="${i}">${iss(T)}</div>
@@ -85,7 +88,7 @@ function rowView(x, i) {
     <div class="grid">${raw('yarn')}${raw('elastic')}${raw('pack')}${raw('pattern')}${(x.r.extra || x.doubt.has('extra')) && raw('extra', 'w2')}${sizeText(x.r) && f('المقاسات', h`<input value="${sizeText(x.r)}" readonly>`, 'w2')}</div></div>`;
 }
 page('read', {
-  title: 'مراجعة الطلبية', both: true, form: true, tab: () => easy() ? 'e' : 'orders', back: () => easy() ? ['e'] : ['write', 'new'], ok: () => !!M && !isCust(),
+  title: 'مراجعة الطلبية', both: true, form: true, tab: () => easy() ? 'e' : 'orders', back: () => easy() ? ['e'] : ['write', 'new'], ok: () => !!M && !isCust() && !!(dr.D || dr.resume()),
   view() {
     const N = custNames(), G = Object.keys(M.refs), im = pics.length > 0, on1 = M.rows.filter(x => x.on);
     return h`<div class="rd ${im && 'two2'}">${im && pane(pics, true)}
@@ -97,6 +100,8 @@ page('read', {
   },
   after: () => { paneOn(); if (M.cur >= 0) focusRow(M.cur); }
 });
+export const addRow = () => { const l = M.rows.at(-1); return M.rows.push(make({ img: l?.img || 0, item: l?.r.item, clause: '' }, { orig: null })) - 1; };
+export const setItem = (x, v) => { const z = v && v !== '+' ? sizes(v) : []; Object.assign(x, v === '+' ? { ...fresh(x.r, M.cust), neu: true } : { item: v, neu: false, size: z.includes(x.size) ? x.size : z[0] || '' }, { mine: v !== '+', sure: false, color: null }); };
 const rsum = L => h`<span><b>${fmt(sum(L, x => toNum(x.qty)))}</b> دزينة في ${L.length} ${L.length > 10 ? 'سطراً' : 'أسطر'}</span>`;
 const focusRow = (i, k) => { const x = M.rows[i]; if (!x) return; M.cur = +i; document.querySelectorAll('.rv').forEach(e => e.classList.toggle('cur', e.dataset.row === String(i))); if (pics.length && $('.phs')) spot(x.img, x.box, M.cols[x.img]?.[k]); };
 document.addEventListener('focusin', e => { const e2 = e.target.closest?.('[data-fc]'); if (M && e2) focusRow(e2.dataset.i, e2.dataset.fc); });
@@ -120,7 +125,7 @@ document.addEventListener('dragover', e => { if (S) e.preventDefault(); }); docu
 on({
   readImg() {
     if (!st.cfg.gem) return canKey() ? askKey('readImg') : toast('قراءة الصور تحتاج تفعيلاً من المدير', true);
-    if (!dr.D) dr.resume(); S = { cust: dr.D.cust }; const N = custNames();
+    if (!dr.D) dr.resume(); if (easy()) return act('eHow', 'img'); S = { cust: dr.D.cust }; const N = custNames();
     box('طلبية من صورة', h`${dr.D.id ? '' : f('الزبون', h`<input id="shotc" value="${dr.D.cust}" list="sc" autocomplete="off"><datalist id="sc">${N.map(n => h`<option value="${n}">`)}</datalist>`)}${!dr.D.cust && N.length > 0 && h`<div class="chips">${uniq([...st.orders.map(o => o.cust), ...N]).filter(n => N.includes(n)).slice(0, 6).map(n => h`<button class="chip" data-do="shotC" data-a="${n}">${n}</button>`)}</div>`}<div class="two"><button class="btn sec" data-do="shot" data-a="1">${icon('cam')}الكاميرا</button><button class="btn" data-do="shot">${icon('sheet')}اختيار صورة</button></div>`);
   },
   shot: cam => { if (!($('#shotc')?.value ?? dr.D?.cust ?? '').trim()) return toast('اكتب اسم الزبون أولاً', true); pick(!!cam); }, shotC(n) { $('#shotc').value = n; },
@@ -131,10 +136,10 @@ on({
   rd(v, el) { const x = M.rows[el.dataset.i], k = el.dataset.k; x[k] = v; if (k === 'qty') { x.doubt.delete('qty'); el.closest('.f').className = 'f q ' + (toNum(v) > 0 ? '' : 'miss'); recheck(); } else { x.mine = true; if (k === 'size') el.closest('.f').classList.toggle('miss', !v); } },
   rdRaw(v, el) { const x = M.rows[el.dataset.i], k = el.dataset.k; x.r[k] = v; x.doubt.delete(k); x.auto = x.auto.filter(a => a !== k); el.closest('.f').classList.remove('warn'); recheck(); if (x.neu && !x.mine && k === 'item') { x.item = v; const e = $(`[data-in=rd][data-i="${el.dataset.i}"][data-k=item]`); if (e) e.value = v; } },
   rdOn(v, el) { M.rows[el.dataset.i].on = el.checked; render(true); },
-  rdAdd() { const l = M.rows.at(-1); M.rows.push(make({ img: l?.img || 0, item: l?.r.item, clause: '' }, { orig: null })); M.cur = -1; render(true); [...document.querySelectorAll('.rv')].at(-1).scrollIntoView({ block: 'center', behavior: 'smooth' }); },
-  rdItem(v, el) { const x = M.rows[el.dataset.i], z = v && v !== '+' ? sizes(v) : []; Object.assign(x, v === '+' ? { ...fresh(x.r, M.cust), neu: true } : { item: v, neu: false, size: z.includes(x.size) ? x.size : z[0] || '' }, { mine: v !== '+', sure: false, color: null }); render(true); },
+  rdAdd() { addRow(); M.cur = -1; render(true); [...document.querySelectorAll('.rv')].at(-1).scrollIntoView({ block: 'center', behavior: 'smooth' }); },
+  rdItem(v, el) { setItem(M.rows[el.dataset.i], v); render(true); },
   async rdGo() {
-    const L = M.rows.filter(x => x.on), D = dr.D, stop = (x, m) => { focusRow(M.rows.indexOf(x)); $(`[data-row="${M.rows.indexOf(x)}"]`)?.scrollIntoView({ behavior: 'smooth' }); toast(m, true); };
+    const L = M.rows.filter(x => x.on), D = dr.D, stop = (x, m) => { if (easy()) go('eread', M.rows.indexOf(x)); focusRow(M.rows.indexOf(x)); $(`[data-row="${M.rows.indexOf(x)}"]`)?.scrollIntoView({ behavior: 'smooth' }); toast(m, true); };
     if (!M.cust && !D.cust) return toast('اختر الزبون', true); if (!L.length) return toast('لا توجد أسطر مختارة', true);
     const a = L.find(x => !(toNum(x.qty) > 0)), b = L.find(x => !String(x.item).trim() || !String(x.size).trim()); if (a) return stop(a, 'الكمية ناقصة في هذا السطر'); if (b) return stop(b, b.neu ? 'اكتب اسم الصنف الجديد وقياسه' : 'اختر «الصنف عندنا» لهذا السطر');
     if (!D.id) { D.cust = M.cust; D.phone ||= custPhone(M.cust); }
@@ -145,7 +150,7 @@ on({
     // يُحفظ ما تعلّمه البرنامج مع حفظ الطلبية، فيشمل ما يُعدَّل بعد هذه الصفحة أيضاً
     const F = seen.flatMap(x => RAW.filter(k => x.r[k] !== x.orig[k] && x.orig[k]).map(k => [k, x.orig[k], x.r[k]]));
     D.learn = { fix: F, keep: seen.flatMap(x => RAW.filter(k => x.r[k] === x.orig[k] && x.r[k]).map(k => [k, x.r[k]])), rows: seen.length, right: seen.filter(same).length, sample: L.filter(x => x.img === 0).map(x => ({ ...x.r, qty: toNum(x.qty), sizes: x.r.sizes || [] })) };
-    if (pics.length) D.pics = true; dr.touch(); M = null; easy() ? swap('enew', 'basket') : swap('write', D.id || 'new'); toast(neu.length ? `أُضيفت البنود، ومعها ${neu.length === 1 ? 'صنف جديد' : neu.length + ' أصناف جديدة'}` : 'أُضيفت البنود، راجعها ثم أرسل');
+    if (pics.length) D.pics = true; dr.touch(); dropRead(); easy() ? swap('enew', 'basket') : swap('write', D.id || 'new'); toast(neu.length ? `أُضيفت البنود، ومعها ${neu.length === 1 ? 'صنف جديد' : neu.length + ' أصناف جديدة'}` : 'أُضيفت البنود، راجعها ثم أرسل');
   }
 });
 
